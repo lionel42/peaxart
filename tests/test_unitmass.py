@@ -15,8 +15,10 @@ def signal(n: int = 3000, seed: int = 0) -> np.ndarray:
     rng = np.random.default_rng(seed)
     x = np.arange(n, dtype=float)
     background = 50 + 20 * np.sin(x / n * 6) + 0.01 * x
-    peaks = sum(h * np.exp(-((x - c) ** 2) / (2 * w**2)) for c, h, w in [(500, 400, 6), (1200, 80, 10),
-                                                                          (1230, 150, 8), (2500, 1000, 5)])
+    peaks = sum(
+        h * np.exp(-((x - c) ** 2) / (2 * w**2))
+        for c, h, w in [(500, 400, 6), (1200, 80, 10), (1230, 150, 8), (2500, 1000, 5)]
+    )
     return background + peaks + rng.normal(0, 3, n)
 
 
@@ -25,8 +27,10 @@ def test_penalty_and_solver(diff_order):
     n = 50
     d = np.diff(np.eye(n), diff_order, axis=0)
     bands = _penalty_bands(n, diff_order, 1.0)
-    dense = sum(np.diag(bands[diff_order - k][k:], k) + (np.diag(bands[diff_order - k][k:], -k) if k else 0)
-                for k in range(diff_order + 1))
+    dense = sum(
+        np.diag(bands[diff_order - k][k:], k) + (np.diag(bands[diff_order - k][k:], -k) if k else 0)
+        for k in range(diff_order + 1)
+    )
     np.testing.assert_allclose(dense, d.T @ d)
     rng = np.random.default_rng(1)
     bands[-1] += rng.uniform(0.1, 1.0, n)
@@ -42,8 +46,12 @@ def test_arpls_as_pybaselines():
         y = signal(seed=seed)
         reference = pybaselines.Baseline().arpls(y)[0]
         np.testing.assert_allclose(px.arpls(y), reference, rtol=1e-8, atol=1e-8)
-        np.testing.assert_allclose(px.arpls(y, lam=1e3, diff_order=1),
-                                   pybaselines.Baseline().arpls(y, lam=1e3, diff_order=1)[0], rtol=1e-8, atol=1e-8)
+        np.testing.assert_allclose(
+            px.arpls(y, lam=1e3, diff_order=1),
+            pybaselines.Baseline().arpls(y, lam=1e3, diff_order=1)[0],
+            rtol=1e-8,
+            atol=1e-8,
+        )
 
 
 def test_arpls_follows_the_background():
@@ -53,7 +61,7 @@ def test_arpls_follows_the_background():
     baseline = px.arpls(y)
     away = np.ones(len(y), dtype=bool)
     for c in (500, 1215, 2500):
-        away[c - 60:c + 60] = False
+        away[c - 60 : c + 60] = False
     assert np.abs(baseline - background)[away].max() < 8  # within ~3 noise sigma
 
 
@@ -66,8 +74,9 @@ def test_flat_signal():
 def test_smoothing_padding():
     y = np.array([4.0, 4.0, 8.0, 4.0, 4.0])
     np.testing.assert_allclose(px.smooth(y, (0.25, 0.5, 0.25)), [4, 5, 6, 5, 4])
-    np.testing.assert_allclose(px.smooth(y, (0.25, 0.5, 0.25), "zeros"),
-                               np.convolve(y, [0.25, 0.5, 0.25], mode="same"))  # legacy: ends 3, not 4
+    np.testing.assert_allclose(
+        px.smooth(y, (0.25, 0.5, 0.25), "zeros"), np.convolve(y, [0.25, 0.5, 0.25], mode="same")
+    )  # legacy: ends 3, not 4
 
 
 def test_end_effect_of_the_legacy_smoothing():
@@ -190,9 +199,13 @@ def test_step_cuts():
     ejected = (rt >= 50) & (rt < 70)
     sums[ejected, 2] /= 50  # column 2 ejected between 50 and 70 s
     logged = [int(np.searchsorted(rt, t + 0.4)) for t in (20.0, 50.0, 70.0)]  # logged 0.4 s later
-    cuts, summary = px.step_cuts(sums, rt, steps=[logged[0]],
-                                      switches=[("REX1", logged[1], 0.0, 3.0), ("REX1", logged[2], 3.0, 0.0)],
-                                      masses=[68.0, 69.0, 100.0])
+    cuts, summary = px.step_cuts(
+        sums,
+        rt,
+        steps=[logged[0]],
+        switches=[("REX1", logged[1], 0.0, 3.0), ("REX1", logged[2], 3.0, 0.0)],
+        masses=[68.0, 69.0, 100.0],
+    )
     step = int(np.searchsorted(rt, 20.0))
     assert summary["steps"] == [pytest.approx(20.0, abs=0.01)]
     assert cuts[0] == cuts[1] == [step]

@@ -54,15 +54,20 @@ def test_group_peaks_legacy(run):
     np.testing.assert_allclose(compounds[("prominences", "sum")], [1400, 600, 300], rtol=1e-3)
     assert np.isnan(compounds.loc[1, ("peak_rt", "std")])  # one peak
     # looser thresholds (x the 4.7 s duration of the largest peak) group the wide peak with it
-    _, loose = px.group_peaks_legacy(px.find_chromatogram_peaks(y, rt, [40, 41, 42]),
-                                         rt_threshold=1.0, rt_threshold_start_ip=1.5, rt_threshold_stopp_ip=1.5)
+    _, loose = px.group_peaks_legacy(
+        px.find_chromatogram_peaks(y, rt, [40, 41, 42]),
+        rt_threshold=1.0,
+        rt_threshold_start_ip=1.5,
+        rt_threshold_stopp_ip=1.5,
+    )
     assert loose["compound_id"].tolist() == [0, 0, 1, 0]
 
 
 def test_overlapping_groups():
     """Connected extents, swept by their start: a broad peak joins the narrow ones before it."""
-    groups = px.overlapping_groups(rt=[100.0, 105.0, 110.0, 300.0], start=[99.7, 104.7, 100.0, 299.7],
-                                   stop=[100.3, 105.3, 110.3, 300.3])
+    groups = px.overlapping_groups(
+        rt=[100.0, 105.0, 110.0, 300.0], start=[99.7, 104.7, 100.0, 299.7], stop=[100.3, 105.3, 110.3, 300.3]
+    )
     assert [g.tolist() for g, _, _ in groups] == [[0, 1, 2], [3]]
     assert groups[0][1] == pytest.approx(110.0 - 6 * 10.0)  # front: 6 half widths (clipped to 10 s)
     assert groups[1][2] == pytest.approx(300.0 + 8 * 0.3)  # tail: 8 half widths
@@ -99,8 +104,14 @@ def test_added_seeds():
     a bump at the noise level is not."""
     t = np.arange(1700.0, 1800.0, 1 / 6)
     noise = np.random.default_rng(0).normal(0, 30, len(t))
-    y = (100 + noise + gauss(t, 1720, 1.5, 5000) + gauss(t, 1740, 0.5, 4000)  # narrow: 1.2 s FWHM, 7 scans
-         + gauss(t, 1760, 1.5, 1e5) + gauss(t, 1768, 0.6, 250))  # a bump of ~8 noise sigma on the tail
+    y = (
+        100
+        + noise
+        + gauss(t, 1720, 1.5, 5000)
+        + gauss(t, 1740, 0.5, 4000)  # narrow: 1.2 s FWHM, 7 scans
+        + gauss(t, 1760, 1.5, 1e5)
+        + gauss(t, 1768, 0.6, 250)
+    )  # a bump of ~8 noise sigma on the tail
     rt, start, stop = [1720.0, 1760.0], [1718.2, 1758.2], [1721.8, 1761.8]
     seeds, s0, s1 = px.added_seeds(t, y, rt, start, stop)
     np.testing.assert_allclose(seeds, [1740.0], atol=0.2)

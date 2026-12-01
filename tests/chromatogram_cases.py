@@ -31,8 +31,14 @@ CASES = DATA / "cases.toml"
 
 PRESETS = {
     "default": {},
-    "old": {"add_seeds": False, "sigma_bounds": (0.2, 2.0), "valley_split": None, "baseline_max_factor": None,
-            "peak_shape": "pap_papai", "background": "constant"},
+    "old": {
+        "add_seeds": False,
+        "sigma_bounds": (0.2, 2.0),
+        "valley_split": None,
+        "baseline_max_factor": None,
+        "peak_shape": "pap_papai",
+        "background": "constant",
+    },
 }
 """Named configs of ``cases.toml``. ``old``: the fit before the fixes (no added seeds, the sigma bounds of the HR
 extraction, groups not split, the baseline bound rising with the refits, Pap-Papai peaks, a constant baseline)."""
@@ -49,8 +55,14 @@ def load(name: str) -> dict:
 
 
 def fit(case: dict, y=None, **config) -> pd.DataFrame:
-    return px.fit_chromatogram(case["t"], case["y"] if y is None else y, case["rt"], case["start"], case["stop"],
-                               px.ChromatogramFitConfig(**config))
+    return px.fit_chromatogram(
+        case["t"],
+        case["y"] if y is None else y,
+        case["rt"],
+        case["start"],
+        case["stop"],
+        px.ChromatogramFitConfig(**config),
+    )
 
 
 _FITS: dict[str, pd.DataFrame] = {}
@@ -74,7 +86,8 @@ def model(t, fitted: pd.DataFrame) -> np.ndarray:
     shape = peak_shape(fitted.attrs.get("peak_shape", "pap_papai"))
     return px.peak_background(t, fitted) + sum(
         (shape.value(t, p.shape_height, p.shape_rt, p.rt_sigma, p.rt_tailing) for p in fitted.itertuples()),
-        np.zeros(len(t)))
+        np.zeros(len(t)),
+    )
 
 
 def window_r2(case: dict, fitted: pd.DataFrame, window) -> float:
@@ -156,13 +169,28 @@ def table(exps: list[Expectation] | None = None) -> pd.DataFrame:
     """The expectations, one row per expected peak (``kind``: peak, absent, main; one row ``-`` if none)."""
     rows = []
     for e in exps or expectations():
-        common = {"file": e.file, "config": e.config_label, "status": e.status, "n": e.n, "r2_min": e.r2_min,
-                  "r2_max": e.r2_max}
-        peaks = [("peak", p) for p in e.peaks] + [("absent", p) for p in e.absent] + ([("main", e.main)] if e.main
-                                                                                       else [])
+        common = {
+            "file": e.file,
+            "config": e.config_label,
+            "status": e.status,
+            "n": e.n,
+            "r2_min": e.r2_min,
+            "r2_max": e.r2_max,
+        }
+        peaks = (
+            [("peak", p) for p in e.peaks] + [("absent", p) for p in e.absent] + ([("main", e.main)] if e.main else [])
+        )
         for kind, p in peaks or [("-", None)]:
-            rows.append({**common, "kind": kind, "rt": p and p.rt, "tol": p and p.tol, "area": p and p.area,
-                         "note": e.reason or e.note})
+            rows.append(
+                {
+                    **common,
+                    "kind": kind,
+                    "rt": p and p.rt,
+                    "tol": p and p.tol,
+                    "area": p and p.area,
+                    "note": e.reason or e.note,
+                }
+            )
     return pd.DataFrame(rows).astype({"n": "Int64"})
 
 
@@ -217,8 +245,12 @@ def evaluate(e: Expectation) -> Result:
         check(f"peak {p.rt}", f"±{p.tol}", found, near is not None and abs(near["rt"] - p.rt) <= p.tol)
         if p.area is not None:
             area = None if near is None else float(near["area"])
-            check(f"area {p.rt}", f"{p.area:.4g} ±{p.area_rtol:.0%}", area and f"{area:.4g}",
-                  area is not None and abs(area / p.area - 1) <= p.area_rtol)
+            check(
+                f"area {p.rt}",
+                f"{p.area:.4g} ±{p.area_rtol:.0%}",
+                area and f"{area:.4g}",
+                area is not None and abs(area / p.area - 1) <= p.area_rtol,
+            )
     for p in e.absent:
         near = _nearest(mine, p.rt)
         found = None if near is None else round(float(near["rt"]), 2)
@@ -226,8 +258,9 @@ def evaluate(e: Expectation) -> Result:
     if e.main is not None:
         top = None if mine.empty else mine.loc[mine["height"].idxmax()]
         found = None if top is None else round(float(top["rt"]), 2)
-        check(f"main {e.main.rt}", f"±{e.main.tol}", found, top is not None and abs(top["rt"] - e.main.rt)
-              <= e.main.tol)
+        check(
+            f"main {e.main.rt}", f"±{e.main.tol}", found, top is not None and abs(top["rt"] - e.main.rt) <= e.main.tol
+        )
     if e.r2_min is not None:
         check("r2 >", e.r2_min, round(r2, 4), r2 > e.r2_min)
     if e.r2_max is not None:
@@ -274,8 +307,13 @@ def plot(r: Result, ax=None, margin: float = 10.0, title: bool = True):
         background = px.peak_background(t, mine)
         ax.plot(t, background, color="#8a8a8a", lw=1, label="background")
         for p in mine.itertuples():
-            ax.plot(t, background + shape.value(t, p.shape_height, p.shape_rt, p.rt_sigma, p.rt_tailing),
-                    color="#1f77b4", lw=0.8, alpha=0.6)
+            ax.plot(
+                t,
+                background + shape.value(t, p.shape_height, p.shape_rt, p.rt_sigma, p.rt_tailing),
+                color="#1f77b4",
+                lw=0.8,
+                alpha=0.6,
+            )
         ax.plot(t, model(t, mine), color="#d95f02", lw=1.4, label="fit")
         ax.plot(mine["rt"], mine["height"] + mine["baseline"], "v", color="#d95f02", ms=5)
     ok = dict(zip(r.checks["check"], r.checks["ok"], strict=True))
@@ -284,8 +322,13 @@ def plot(r: Result, ax=None, margin: float = 10.0, title: bool = True):
     for p in e.absent:
         ax.axvspan(p.rt - p.tol, p.rt + p.tol, facecolor="none", edgecolor="#8a8a8a", hatch="//", lw=0)
     if e.main is not None:
-        ax.axvspan(e.main.rt - e.main.tol, e.main.rt + e.main.tol,
-                   color="#2e7d32" if ok[f"main {e.main.rt}"] else "#c62828", alpha=0.2, lw=0)
+        ax.axvspan(
+            e.main.rt - e.main.tol,
+            e.main.rt + e.main.tol,
+            color="#2e7d32" if ok[f"main {e.main.rt}"] else "#c62828",
+            alpha=0.2,
+            lw=0,
+        )
     for x in r.window:
         ax.axvline(x, color="#8a8a8a", ls=":", lw=1)
     if title:
@@ -410,20 +453,29 @@ def html_report(results: list[Result], path: Path) -> None:
     else:
         lede = f"All {n_ok} expectations met; the {n_xfail} known problems still fail, as recorded."
     try:
-        commit = subprocess.run(["git", "describe", "--always", "--dirty"], cwd=Path(__file__).parent,
-                                capture_output=True, text=True, check=True).stdout.strip()
+        commit = subprocess.run(
+            ["git", "describe", "--always", "--dirty"],
+            cwd=Path(__file__).parent,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         commit = "?"
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
     tally = []
     for title, rs in groups.items():
-        cells = "".join(f'<a class="cell {r.outcome}" href="#{anchor[id(r)]}" title="{esc(r.expectation.id)}: '
-                        f'{r.outcome}">{"✓" if r.outcome == "ok" else "×" if r.outcome == "xfail" else "!"}</a>'
-                        for r in rs)
+        cells = "".join(
+            f'<a class="cell {r.outcome}" href="#{anchor[id(r)]}" title="{esc(r.expectation.id)}: '
+            f'{r.outcome}">{"✓" if r.outcome == "ok" else "×" if r.outcome == "xfail" else "!"}</a>'
+            for r in rs
+        )
         slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-        tally.append(f'<div class="trow"><a class="name" href="#{slug}">{esc(title.split(":")[0])}</a>'
-                     f'<div class="cells">{cells}</div></div>')
+        tally.append(
+            f'<div class="trow"><a class="name" href="#{slug}">{esc(title.split(":")[0])}</a>'
+            f'<div class="cells">{cells}</div></div>'
+        )
 
     body = []
     for title, rs in groups.items():
@@ -440,7 +492,8 @@ def html_report(results: list[Result], path: Path) -> None:
             rows = "".join(
                 f"<tr><td>{esc(str(c.check))}</td><td>{esc(str(c.expected))}</td>"
                 f'<td class="{"good" if c.ok else "bad"}">{esc("—" if c.found is None else str(c.found))}</td></tr>'
-                for c in r.checks.itertuples())
+                for c in r.checks.itertuples()
+            )
             note = f'<p class="note">{esc(e.reason or e.note)}</p>' if e.reason or e.note else ""
             cards.append(
                 f'<article class="card {r.outcome}" id="{anchor[id(r)]}"><div class="head">'
@@ -449,9 +502,12 @@ def html_report(results: list[Result], path: Path) -> None:
                 f'<span class="num">R² = {r.r2:.4f}</span></div>{note}<div class="body">'
                 f'<img src="data:image/png;base64,{png}" alt="{esc(e.id)}: data, fit and expected peaks">'
                 f'<div class="scroll"><table><thead><tr><th>check</th><th>expected</th><th>found</th></tr></thead>'
-                f"<tbody>{rows}</tbody></table></div></div></article>")
-        body.append(f'<section class="case band" id="{slug}"><div class="wrap"><h2>{esc(title)}</h2>{prose}'
-                    f'{"".join(cards)}</div></section>')
+                f"<tbody>{rows}</tbody></table></div></div></article>"
+            )
+        body.append(
+            f'<section class="case band" id="{slug}"><div class="wrap"><h2>{esc(title)}</h2>{prose}'
+            f"{''.join(cards)}</div></section>"
+        )
 
     page = f"""<title>Chromatogram fit cases</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -474,6 +530,7 @@ hatched, a peak that must be absent; dotted lines, the window checked. Regenerat
 """
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(page)
+
 
 def main(argv=None):
     import argparse

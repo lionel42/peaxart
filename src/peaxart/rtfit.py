@@ -287,8 +287,12 @@ def fit_chromato(
         p0, lo, hi = bg.bounds(bg_guess, bg_limit, span)
         for i in range(n_peaks):
             p0 += [mu_guess[i], sigma_guess[i], max(2.0, h_guess[i]), alpha_guess[i]]
-            lo += [mu_guess[i] - bound - back[i], max(sigma_floor[0], sigma_guess_min[i]), max(1.0, h_guess[i] / 10.0),
-                   tail_lo]
+            lo += [
+                mu_guess[i] - bound - back[i],
+                max(sigma_floor[0], sigma_guess_min[i]),
+                max(1.0, h_guess[i] / 10.0),
+                tail_lo,
+            ]
             hi += [mu_guess[i] + bound, max(sigma_floor[1], sigma_guess_max[i]), max(3.0, h_guess[i] * 10), tail_hi]
 
         def residual(p, n_peaks=n_peaks):
@@ -320,9 +324,9 @@ def fit_chromato(
         bg_params = params[:nb]
         baseline = params[0] if nb == 1 else bg.value(x, bg_params, span)  # a value, or one per point
         mu = params[nb::4][:n_peaks]
-        sigma = params[nb + 1::4][:n_peaks]
-        height = params[nb + 2::4][:n_peaks]
-        tailing = params[nb + 3::4][:n_peaks]
+        sigma = params[nb + 1 :: 4][:n_peaks]
+        height = params[nb + 2 :: 4][:n_peaks]
+        tailing = params[nb + 3 :: 4][:n_peaks]
         mu_stderr = np.asarray(res.stderr)[nb::4][:n_peaks]
         y_peaks = np.array([shape.value(x, height[i], mu[i], sigma[i], tailing[i]) for i in range(n_peaks)])
         y_no_baseline = y_peaks.sum(axis=0)
@@ -540,8 +544,17 @@ def fit_series(
             close = np.abs(mu_guess - detected[nearest, 0]) <= given[nearest]
             return np.where(close, given[nearest], rt_sigma)
 
-        def fit_window(name, w_rt=w_rt, w_area=w_area, w_x=w_x, w_mz=w_mz, rt_sigma=rt_sigma, w_start=w_start,
-                       w_stop=w_stop, detected=detected):
+        def fit_window(
+            name,
+            w_rt=w_rt,
+            w_area=w_area,
+            w_x=w_x,
+            w_mz=w_mz,
+            rt_sigma=rt_sigma,
+            w_start=w_start,
+            w_stop=w_stop,
+            detected=detected,
+        ):
             """The fit of the window with the background ``name``, and its rejected candidates."""
             bg = background_of(name)
             base_guess = bg.guess(w_rt, w_area, (w_start * dt, w_stop * dt), baseline_guess)
@@ -595,14 +608,18 @@ def fit_series(
         # the residuals of the first are already at the noise level
         fitted, window_rejected = fit_window(backgrounds[0])
         others = backgrounds[1:]
-        if others and config.rt_background_noise is not None and fitted is not None and _residual_std(
-            fitted, w_rt, w_area, shape
-        ) <= config.rt_background_noise * noise_std(w_area):
+        if (
+            others
+            and config.rt_background_noise is not None
+            and fitted is not None
+            and _residual_std(fitted, w_rt, w_area, shape) <= config.rt_background_noise * noise_std(w_area)
+        ):
             others = ()
         for name in others:
             trial = fit_window(name)
-            if _better_background(trial[0], fitted, w_rt, w_area, shape, (w_start * dt, w_stop * dt),
-                                  config.rt_background_ratio):
+            if _better_background(
+                trial[0], fitted, w_rt, w_area, shape, (w_start * dt, w_stop * dt), config.rt_background_ratio
+            ):
                 fitted, window_rejected = trial
         if rejected is not None:
             rejected.extend(r for r in window_rejected if w_start * dt <= r["rt"] < w_stop * dt)

@@ -218,8 +218,10 @@ def plot_group_detail(d, peaks, rejected, scans, g, config: ExtractionConfig | N
         for k, p in enumerate(g_peaks.itertuples()):
             ax_rt.plot(
                 t,
-                p.baseline + peak_shape(config.rt_peak_shape, config.convention).value(t, p.height, p.rt, p.rt_sigma,
-                                                                                      p.rt_tailing),
+                p.baseline
+                + peak_shape(config.rt_peak_shape, config.convention).value(
+                    t, p.height, p.rt, p.rt_sigma, p.rt_tailing
+                ),
                 color=ACCENT,
                 lw=2,
                 label="fitted chromatographic peak" if k == 0 else None,

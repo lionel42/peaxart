@@ -15,9 +15,13 @@ from chromatogram_cases import OLD, evaluate, expectations, fit, fit_file, in_wi
 import peaxart as px
 
 
-@pytest.mark.parametrize("expectation", [
-    pytest.param(e, id=e.id, marks=[pytest.mark.xfail(strict=True, reason=e.reason)] if e.status == "xfail" else [])
-    for e in expectations()])
+@pytest.mark.parametrize(
+    "expectation",
+    [
+        pytest.param(e, id=e.id, marks=[pytest.mark.xfail(strict=True, reason=e.reason)] if e.status == "xfail" else [])
+        for e in expectations()
+    ],
+)
 def test_expectation(expectation):
     result = evaluate(expectation)
     assert not result.failures, "\n".join(result.failures)
@@ -47,8 +51,9 @@ def test_sloped_background():
     y = case["y"][(case["t"] >= lo) & (case["t"] <= hi)]
     assert y[:20].mean() > 3 * y[-20:].mean()  # the background falls across the window
     for background in ("linear", "exponential", None):
-        fitted = in_window(fit_file(case["name"], **({} if background is None else {"background": background})),
-                           window(case))
+        fitted = in_window(
+            fit_file(case["name"], **({} if background is None else {"background": background})), window(case)
+        )
         assert (fitted["baseline_slope"] < 0).all(), background
 
 
@@ -103,8 +108,9 @@ def test_unstable_fit_reproducible():
     for eps in (1e-15, 1e-13):
         group = _unstable_group(fit(case, _perturbed(case, eps)), case)
         # the fit before the seeds moved them by up to 20 %; the EMG fit by 0.15 % (a sigma, at 1e-13)
-        np.testing.assert_allclose(group[["height", "area", "rt_sigma"]], reference[["height", "area", "rt_sigma"]],
-                                   rtol=5e-3)
+        np.testing.assert_allclose(
+            group[["height", "area", "rt_sigma"]], reference[["height", "area", "rt_sigma"]], rtol=5e-3
+        )
     assert len(reference) == 3
     np.testing.assert_allclose(reference["rt"], UNSTABLE_RT, atol=0.1)
 
@@ -124,8 +130,9 @@ def test_truncated_window_without_seeds():
     case = load("truncated_window_mz040")
     assert case["source"]["mass"] == 40
     peaks = _truncated_peaks(case)
-    [(members, lo, hi)] = [g for g in px.overlapping_groups(case["rt"], case["start"], case["stop"])
-                           if set(g[0]) & set(peaks)]
+    [(members, lo, hi)] = [
+        g for g in px.overlapping_groups(case["rt"], case["start"], case["stop"]) if set(g[0]) & set(peaks)
+    ]
     assert sorted(members.tolist()) == peaks
     y = case["y"][(case["t"] >= lo) & (case["t"] <= hi)]
     assert y[-1] > 0.3 * y.max()  # cut on the flank of the next peak
@@ -147,8 +154,9 @@ def test_truncated_window_detected_peaks_fitted():
 # --- strongly tailing peaks: the EMG at its tail bound ---------------------------------------------------------
 
 
-@pytest.mark.parametrize("name", ["tailing_water_mz019", "tailing_water_mz020", "tailing_acetone_mz043",
-                                  "tailing_acetone_mz058"])
+@pytest.mark.parametrize(
+    "name", ["tailing_water_mz019", "tailing_water_mz020", "tailing_acetone_mz043", "tailing_acetone_mz058"]
+)
 def test_tailing_at_bound(name):
     case = load(name)
     fitted = in_window(fit_file(name, sigma_from_detection=True), window(case))

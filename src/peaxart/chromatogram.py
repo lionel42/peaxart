@@ -295,8 +295,7 @@ def peak_background(t, peaks: pd.DataFrame) -> np.ndarray:
     order = np.argsort(peaks["rt"].to_numpy(dtype=float))
     rt = peaks["rt"].to_numpy(dtype=float)[order]
     base = peaks["baseline"].to_numpy(dtype=float)[order]
-    slope = (peaks["baseline_slope"].to_numpy(dtype=float)[order] if "baseline_slope" in peaks
-             else np.zeros(len(rt)))
+    slope = peaks["baseline_slope"].to_numpy(dtype=float)[order] if "baseline_slope" in peaks else np.zeros(len(rt))
     slope = np.nan_to_num(slope)
     out = np.interp(t, rt, base)
     before, after = t < rt[0], t > rt[-1]
@@ -350,7 +349,7 @@ class Fit(Method):
 
     def integrate(self, t, y, rt=None, sigma=None) -> pd.DataFrame:
         """:param sigma: with ``rt``: the start rt sigma of each peak (s), e.g. from its detected width;
-            None: the expected sigma (``config.rt_sigma_at``)."""
+        None: the expected sigma (``config.rt_sigma_at``)."""
         t = np.asarray(t, dtype=float)
         y = np.asarray(y, dtype=float)
         if len(t) < 3:
@@ -433,7 +432,13 @@ class FixedShapes(Method):
     ]
 
     def __init__(
-        self, rt, rt_sigma, rt_tailing, baseline: str = "linear", support: float = 0.01, convention: str = "standard",
+        self,
+        rt,
+        rt_sigma,
+        rt_tailing,
+        baseline: str = "linear",
+        support: float = 0.01,
+        convention: str = "standard",
         shape: ShapeName | str | PeakShape = ShapeName.PAP_PAPAI,
     ):
         """
@@ -462,10 +467,7 @@ class FixedShapes(Method):
         """(n_peaks, len(t)) peaks of height 1."""
         t = np.asarray(t, dtype=float)
         return np.array(
-            [
-                self.shape.value(t, 1.0, r, s, a)
-                for r, s, a in zip(self.rt, self.rt_sigma, self.rt_tailing, strict=True)
-            ]
+            [self.shape.value(t, 1.0, r, s, a) for r, s, a in zip(self.rt, self.rt_sigma, self.rt_tailing, strict=True)]
         ).reshape(len(self.rt), len(t))
 
     def integrate(self, t, y, rt=None) -> pd.DataFrame:
@@ -497,8 +499,9 @@ class FixedShapes(Method):
         b1 = p[n + 1] if self.baseline == "linear" else 0.0
         unit_area = np.array([self.shape.area(1.0, s, a) for s, a in zip(self.rt_sigma, self.rt_tailing, strict=True)])
         # the apex of each unit profile: rt, and height per unit amplitude
-        apex = np.array([self.shape.apex(1.0, r, s, a)
-                         for r, s, a in zip(self.rt, self.rt_sigma, self.rt_tailing, strict=True)]).reshape(-1, 2)
+        apex = np.array(
+            [self.shape.apex(1.0, r, s, a) for r, s, a in zip(self.rt, self.rt_sigma, self.rt_tailing, strict=True)]
+        ).reshape(-1, 2)
         out = pd.DataFrame(
             {
                 "rt": apex[:, 0],

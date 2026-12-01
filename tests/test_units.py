@@ -106,8 +106,9 @@ def test_start_on_a_bound(start):
     r = fit(lambda p: p[0] * x + p[1] - y, [start, 0.0], [0.0, -5.0], [5.0, 5.0], jac=jac, exact=False)
     np.testing.assert_allclose(r.params, [2.0, 1.0], rtol=1e-6)
     # a fixed parameter stays at its value
-    r = fit(lambda p: p[0] * x + p[1] - y, [2.0, -5.0], [0.0, -5.0], [5.0, 5.0], vary=[True, False], jac=jac,
-            exact=False)
+    r = fit(
+        lambda p: p[0] * x + p[1] - y, [2.0, -5.0], [0.0, -5.0], [5.0, 5.0], vary=[True, False], jac=jac, exact=False
+    )
     assert r.params[1] == -5.0
 
 
@@ -201,10 +202,7 @@ def test_outlier_scan_does_not_hide_peak():
     rng = np.random.default_rng(0)
     intensity = np.array([1.0 + pseudo_voigt(x, 100.0 * h, x_peak, sigma, alpha, "legacy") for h in profile])
     intensity = (intensity + rng.normal(0, 0.3, intensity.shape)).astype(np.float32)
-    assert (
-        len(px.extract_domain(intensity, rt, mz, sigma, alpha, x=x, config=ExtractionConfig(rt_outlier_k=None)))
-        == 0
-    )
+    assert len(px.extract_domain(intensity, rt, mz, sigma, alpha, x=x, config=ExtractionConfig(rt_outlier_k=None))) == 0
     df, _, scans = px.extract_domain(intensity, rt, mz, sigma, alpha, x=x, return_rejected=True, return_scans=True)
     assert len(df) == 1 and df["rt"].iloc[0] == pytest.approx(1605.0, abs=0.05)
     assert df["rt_sigma"].iloc[0] == pytest.approx(1.5, abs=0.15)
@@ -335,7 +333,8 @@ def test_peak_shapes_by_name():
     t = np.arange(1700.0, 1800.0, 1 / 6)
     y = 5.0 + peak_shape("emg").value(t, 1000.0, 1740.0, 1.4, 1.2)
     fitted = px.Fit(ExtractionConfig(convention="standard", legacy_numerics=False, rt_peak_shape="emg")).integrate(
-        t, y, rt=[1741.0])
+        t, y, rt=[1741.0]
+    )
     [peak] = fitted.itertuples()
     apex_rt, apex_height = peak_shape("emg").apex(1000.0, 1740.0, 1.4, 1.2)
     assert peak.rt == pytest.approx(apex_rt, abs=0.05) and peak.height == pytest.approx(apex_height, rel=0.01)
@@ -377,9 +376,22 @@ def test_backgrounds(name):
     start = bg.guess(x, y, span, lambda v: float(np.quantile(v, 0.05)))
     p0, lo, hi = bg.bounds(start, bg.limit(start, 3.0), span)
     assert np.all(np.array(lo) <= p0) and np.all(np.array(p0) <= hi)
-    f = fit_chromato(x, y, [121.0, 141.0], [np.interp(121.0, x, y), np.interp(141.0, x, y)], start, 0.1, 1.0, span,
-                     np.zeros(len(x)), np.zeros(len(x)), convention="standard", legacy_numerics=False,
-                     shape=peak_shape("emg"), background=bg)
+    f = fit_chromato(
+        x,
+        y,
+        [121.0, 141.0],
+        [np.interp(121.0, x, y), np.interp(141.0, x, y)],
+        start,
+        0.1,
+        1.0,
+        span,
+        np.zeros(len(x)),
+        np.zeros(len(x)),
+        convention="standard",
+        legacy_numerics=False,
+        shape=peak_shape("emg"),
+        background=bg,
+    )
     assert len(f) == 2
     np.testing.assert_allclose(f.background_at(x), bg.value(x, p, span), rtol=1e-3, atol=2.0)
     np.testing.assert_allclose(f.height, [2e4, 6e3], rtol=1e-3)
@@ -393,8 +405,11 @@ def test_background_constant_is_legacy():
     bg = background()
     for g in (0.0, 0.5, 2.0, 1e4):
         hi = max(3.0, g * 10)
-        assert bg.bounds(np.array([g]), None) == ([min(max(1.0, g), hi)], [min(max(0.0, g / 3), min(max(1.0, g), hi))],
-                                                  [hi])
+        assert bg.bounds(np.array([g]), None) == (
+            [min(max(1.0, g), hi)],
+            [min(max(0.0, g / 3), min(max(1.0, g), hi))],
+            [hi],
+        )
     assert bg.limit(np.array([200.0]), 1.5)[0] == 300.0 and bg.limit(np.array([200.0]), None) is None
     with pytest.raises(ValueError, match="Unknown background"):
         background("quadratic")

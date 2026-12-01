@@ -88,8 +88,13 @@ def emg_jac(x, height, mu, sigma, ratio):
     d = x - mu
     if ratio <= 0.01:
         f = height * np.exp(-0.5 * (d / sigma) ** 2)
-        return f, f * d / sigma**2, f * d * d / sigma**3, f / height if height else np.exp(-0.5 * (d / sigma) ** 2), \
-            np.zeros_like(x)
+        return (
+            f,
+            f * d / sigma**2,
+            f * d * d / sigma**3,
+            f / height if height else np.exp(-0.5 * (d / sigma) ** 2),
+            np.zeros_like(x),
+        )
     ge, g, u = _emg_core(d, sigma, ratio)
     k = height * SQRT_PI_2 / ratio
     f = k * ge
@@ -264,9 +269,12 @@ class ExpModGaussian(PeakShape):
             return float(location), float(height)
         from scipy.optimize import minimize_scalar
 
-        res = minimize_scalar(lambda x: -float(emg(np.array([x]), height, location, sigma, tail)[0]),
-                              bounds=(location, location + (tail + 3.0) * sigma), method="bounded",
-                              options={"xatol": 1e-6 * sigma})
+        res = minimize_scalar(
+            lambda x: -float(emg(np.array([x]), height, location, sigma, tail)[0]),
+            bounds=(location, location + (tail + 3.0) * sigma),
+            method="bounded",
+            options={"xatol": 1e-6 * sigma},
+        )
         return float(res.x), float(-res.fun)
 
     def location_offset(self, sigma, tail) -> float:
@@ -285,4 +293,3 @@ def peak_shape(name: ShapeName | str | PeakShape = ShapeName.PAP_PAPAI, conventi
         return SHAPES[name](convention)
     except KeyError:
         raise ValueError(f"Unknown peak shape {name!r}, one of {[str(s) for s in ShapeName]}") from None
-

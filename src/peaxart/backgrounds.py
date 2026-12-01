@@ -40,8 +40,10 @@ def _ends(x, y, span, level: Callable) -> tuple[float, float]:
     t0, t1 = span
     length = END_FRACTION * (t1 - t0)
     first, last = x <= t0 + length, x >= t1 - length
-    return (max(0.0, float(level(y[first]))) if first.any() else max(0.0, float(level(y))),
-            max(0.0, float(level(y[last]))) if last.any() else max(0.0, float(level(y))))
+    return (
+        max(0.0, float(level(y[first]))) if first.any() else max(0.0, float(level(y))),
+        max(0.0, float(level(y[last]))) if last.any() else max(0.0, float(level(y))),
+    )
 
 
 class Background:
@@ -188,8 +190,11 @@ class Exponential(Background):
         level, amplitude = max(0.0, float(start[0])), max(0.0, float(start[1]))
         hi_level = max(3.0, level * 10 if limit is None else float(limit[0]))
         hi_amplitude = max(3.0, (level + amplitude) * 10 if limit is None else float(limit[1]))
-        p0 = [min(max(1.0, level), hi_level), min(max(1.0, amplitude), hi_amplitude),
-              float(np.clip(start[2], tau_lo, tau_hi))]
+        p0 = [
+            min(max(1.0, level), hi_level),
+            min(max(1.0, amplitude), hi_amplitude),
+            float(np.clip(start[2], tau_lo, tau_hi)),
+        ]
         return p0, [0.0, 0.0, tau_lo], [hi_level, hi_amplitude, tau_hi]
 
 

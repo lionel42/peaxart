@@ -56,9 +56,14 @@ Switch = tuple[str, int, float, float]
 """(channel, index of the logged change, old value, new value)."""
 
 
-def step_cuts(sums: np.ndarray, rt: np.ndarray, steps: Sequence[int] = (), switches: Sequence[Switch] = (),
-              masses: Sequence[float] | None = None,
-              config: StepConfig | None = None) -> tuple[list[list[int]], dict]:
+def step_cuts(
+    sums: np.ndarray,
+    rt: np.ndarray,
+    steps: Sequence[int] = (),
+    switches: Sequence[Switch] = (),
+    masses: Sequence[float] | None = None,
+    config: StepConfig | None = None,
+) -> tuple[list[list[int]], dict]:
     """Indices where the baseline of each column of ``sums`` is cut (``cuts`` of :func:`peaxart.remove_baseline`).
 
     :param sums: (n_scans, n_masses) raw sums, e.g. :func:`peaxart.unit_mass_sums`.
@@ -121,8 +126,11 @@ def step_cuts(sums: np.ndarray, rt: np.ndarray, steps: Sequence[int] = (), switc
                 ejected.append(j)
                 for _, index, _, _ in (c for c in switches if c[0] in channels):
                     cuts[j].add(locate(y, index))
-        summary["switches"].append({
-            "channels": channels,
-            "rt": [float(rt[min(index, n - 1)]) for c, index, _, _ in switches if c in channels],
-            "masses": [masses[j] for j in ejected]})
+        summary["switches"].append(
+            {
+                "channels": channels,
+                "rt": [float(rt[min(index, n - 1)]) for c, index, _, _ in switches if c in channels],
+                "masses": [masses[j] for j in ejected],
+            }
+        )
     return [sorted(c) for c in cuts], summary

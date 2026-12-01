@@ -88,8 +88,9 @@ def unit_mass_sums(intensity: np.ndarray, bounds: np.ndarray) -> np.ndarray:
     return cumulative[rows, bounds[..., 1]] - cumulative[rows, bounds[..., 0]]
 
 
-def unit_mass_chromatograms(intensity: np.ndarray, mz: np.ndarray, masses,
-                            config: UnitMassConfig | None = None) -> np.ndarray:
+def unit_mass_chromatograms(
+    intensity: np.ndarray, mz: np.ndarray, masses, config: UnitMassConfig | None = None
+) -> np.ndarray:
     """Unit mass chromatograms of data in memory (see the module).
 
     :param intensity: (n_scans, n_points).

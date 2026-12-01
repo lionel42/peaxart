@@ -92,7 +92,7 @@ def _solve(upper_bands: np.ndarray, b: np.ndarray) -> np.ndarray:
         u = len(upper_bands) - 1
         full = np.vstack([upper_bands, np.zeros((u, upper_bands.shape[1]))])
         for k in range(1, u + 1):  # lower bands: the upper ones shifted
-            full[u + k, : -k] = upper_bands[u - k, k:]
+            full[u + k, :-k] = upper_bands[u - k, k:]
         return solve_banded((u, u), full, b, check_finite=False)
 
 
@@ -272,17 +272,18 @@ def level_change(before: np.ndarray, after: np.ndarray, max_drift: float = 0.25,
         return np.nan
     lb, la = _log_level(before), _log_level(after)
     jump = float(np.median(la) - np.median(lb))
-    drift = max(abs(np.median(h[len(h) // 2:]) - np.median(h[: len(h) // 2])) for h in (lb, la))
+    drift = max(abs(np.median(h[len(h) // 2 :]) - np.median(h[: len(h) // 2])) for h in (lb, la))
     return jump if drift <= max_drift * abs(jump) else np.nan
 
 
-def step_jump(y: np.ndarray, index: int, width: int = 18, gap: int = 2, max_drift: float = 0.25,
-              min_level: float = 0.0) -> float:
+def step_jump(
+    y: np.ndarray, index: int, width: int = 18, gap: int = 2, max_drift: float = 0.25, min_level: float = 0.0
+) -> float:
     """Step of the level of ``y`` at scan ``index`` (:func:`level_change` of the ``width`` scans before,
     ``gap`` scans before ``index`` left out, and the ``width`` scans after). NaN if not a step between two
     flat levels, or a window incomplete."""
-    before = y[max(index - gap - width, 0): max(index - gap, 0)]
-    after = y[index + 1: index + 1 + width]
+    before = y[max(index - gap - width, 0) : max(index - gap, 0)]
+    after = y[index + 1 : index + 1 + width]
     if len(before) < width or len(after) < width:
         return np.nan
     return level_change(before, after, max_drift, min_level)

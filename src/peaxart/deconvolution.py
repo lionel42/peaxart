@@ -29,8 +29,20 @@ from peaxart.backgrounds import BackgroundName
 from peaxart.shapes import ShapeName
 
 #: columns of :func:`find_chromatogram_peaks`, in order
-PEAK_COLUMNS_LEGACY = ("peak_heights", "prominences", "left_bases", "right_bases", "widths", "width_heights",
-                       "start_ip", "stopp_ip", "peak_rt", "mass", "flatness", "tailing_ratio")
+PEAK_COLUMNS_LEGACY = (
+    "peak_heights",
+    "prominences",
+    "left_bases",
+    "right_bases",
+    "widths",
+    "width_heights",
+    "start_ip",
+    "stopp_ip",
+    "peak_rt",
+    "mass",
+    "flatness",
+    "tailing_ratio",
+)
 
 
 @dataclass(frozen=True)
@@ -51,8 +63,14 @@ class LegacyDeconvolutionConfig:
     rt_threshold_stopp_ip: float = 0.25
 
 
-def find_chromatogram_peaks(chromatograms: np.ndarray, rt: np.ndarray, masses: Sequence,
-                            width: float = 9, height: float = 40, prominence: float = 120) -> pd.DataFrame:
+def find_chromatogram_peaks(
+    chromatograms: np.ndarray,
+    rt: np.ndarray,
+    masses: Sequence,
+    width: float = 9,
+    height: float = 40,
+    prominence: float = 120,
+) -> pd.DataFrame:
     """Peaks of each chromatogram (``scipy.signal.find_peaks``), legacy ``extract_peaks_from_chromatograms``.
 
     :param chromatograms: (n_scans, n_masses), one column per mass (corrected chromatograms).
@@ -69,25 +87,37 @@ def find_chromatogram_peaks(chromatograms: np.ndarray, rt: np.ndarray, masses: S
     if chromatograms.ndim != 2 or chromatograms.shape != (len(rt), len(masses)):
         raise ValueError(f"chromatograms {chromatograms.shape}: expected ({len(rt)}, {len(masses)})")
     scans = np.arange(len(rt))
-    found = [find_peaks(chromatograms[:, j], width=width, height=height, prominence=prominence)
-             for j in range(len(masses))]
-    keys = ("peak_heights", "prominences", "left_bases", "right_bases", "widths", "width_heights",
-            "left_ips", "right_ips")
+    found = [
+        find_peaks(chromatograms[:, j], width=width, height=height, prominence=prominence) for j in range(len(masses))
+    ]
+    keys = (
+        "peak_heights",
+        "prominences",
+        "left_bases",
+        "right_bases",
+        "widths",
+        "width_heights",
+        "left_ips",
+        "right_ips",
+    )
     peaks = pd.DataFrame({key: np.concatenate([props[key] for _, props in found]) for key in keys})
     peaks["start_ip"] = np.interp(peaks["left_ips"], scans, rt)
     peaks["stopp_ip"] = np.interp(peaks["right_ips"], scans, rt)
     peaks["peak_rt"] = np.interp(np.concatenate([index for index, _ in found]), scans, rt)
-    peaks["mass"] = np.concatenate([np.full(len(index), mass) for (index, _), mass in zip(found, masses,
-                                                                                            strict=True)])
+    peaks["mass"] = np.concatenate([np.full(len(index), mass) for (index, _), mass in zip(found, masses, strict=True)])
     peaks["flatness"] = peaks["peak_heights"] / peaks["widths"]
-    peaks["tailing_ratio"] = (
-        (peaks["stopp_ip"] - peaks["peak_rt"]) - (peaks["peak_rt"] - peaks["start_ip"])
-    ) / (peaks["stopp_ip"] - peaks["start_ip"])
+    peaks["tailing_ratio"] = ((peaks["stopp_ip"] - peaks["peak_rt"]) - (peaks["peak_rt"] - peaks["start_ip"])) / (
+        peaks["stopp_ip"] - peaks["start_ip"]
+    )
     return peaks.drop(columns=["left_ips", "right_ips"])
 
 
-def group_peaks_legacy(peaks: pd.DataFrame, rt_threshold: float = 0.2, rt_threshold_start_ip: float = 0.25,
-                       rt_threshold_stopp_ip: float = 0.25) -> tuple[pd.DataFrame, pd.DataFrame]:
+def group_peaks_legacy(
+    peaks: pd.DataFrame,
+    rt_threshold: float = 0.2,
+    rt_threshold_start_ip: float = 0.25,
+    rt_threshold_stopp_ip: float = 0.25,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Group the peaks into compounds, legacy ``group_peaks_into_compounds``.
 
     While peaks are not assigned: the one of largest prominence (the first one if equal) starts a
@@ -126,19 +156,22 @@ def group_peaks_legacy(peaks: pd.DataFrame, rt_threshold: float = 0.2, rt_thresh
     peaks["compound_id"] = compound
     peaks["is_max_of_cmp"] = is_max
 
-    compounds = peaks.groupby("compound_id").agg({
-        "peak_rt": ["mean", "std", "count"],
-        "prominences": ["sum"],
-        "start_ip": ["mean", "std"],
-        "stopp_ip": ["mean", "std"],
-    })
+    compounds = peaks.groupby("compound_id").agg(
+        {
+            "peak_rt": ["mean", "std", "count"],
+            "prominences": ["sum"],
+            "start_ip": ["mean", "std"],
+            "stopp_ip": ["mean", "std"],
+        }
+    )
     # most abundant ion: the mass of the largest peak
     compounds["mai"] = peaks.loc[peaks["is_max_of_cmp"], ["mass", "compound_id"]].set_index("compound_id")
     return compounds, peaks
 
 
-def legacy_deconvolution(chromatograms: np.ndarray, rt: np.ndarray, masses: Sequence,
-                         config: LegacyDeconvolutionConfig | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+def legacy_deconvolution(
+    chromatograms: np.ndarray, rt: np.ndarray, masses: Sequence, config: LegacyDeconvolutionConfig | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """:func:`find_chromatogram_peaks` then :func:`group_peaks_legacy`: (compounds, peaks)."""
     config = config or LegacyDeconvolutionConfig()
     peaks = find_chromatogram_peaks(chromatograms, rt, masses, config.width, config.height, config.prominence)
@@ -151,9 +184,23 @@ FWHM_PER_SIGMA = 2.0 * np.sqrt(2.0 * np.log(2.0))
 """Full width at half maximum of a Gaussian, in sigma."""
 
 #: columns of :func:`fit_chromatogram`, besides ``peak`` (from the columns of :class:`peaxart.Fit`)
-FIT_COLUMNS = ("rt", "rt_u", "height", "height_u", "rt_sigma", "rt_tailing", "shape_rt", "shape_height", "baseline",
-               "baseline_slope", "area", "area_u", "sn",
-               "signal_height", "signal_prominence")
+FIT_COLUMNS = (
+    "rt",
+    "rt_u",
+    "height",
+    "height_u",
+    "rt_sigma",
+    "rt_tailing",
+    "shape_rt",
+    "shape_height",
+    "baseline",
+    "baseline_slope",
+    "area",
+    "area_u",
+    "sn",
+    "signal_height",
+    "signal_prominence",
+)
 
 
 @dataclass(frozen=True)
@@ -242,15 +289,25 @@ class ChromatogramFitConfig:
         from peaxart.chromatogram import Fit
         from peaxart.config import ExtractionConfig
 
-        return Fit(ExtractionConfig(convention=self.convention, legacy_numerics=False, rt_peak_shape=self.peak_shape,
-                                    rt_background=self.background, rt_background_ratio=self.background_ratio,
-                                    rt_background_noise=self.background_noise,
-                                    rt_max_iterations=self.max_iterations, rt_sigma_bounds=self.sigma_bounds,
-                                    rt_baseline_max_factor=self.baseline_max_factor, rt_tailing_max=self.tailing_max))
+        return Fit(
+            ExtractionConfig(
+                convention=self.convention,
+                legacy_numerics=False,
+                rt_peak_shape=self.peak_shape,
+                rt_background=self.background,
+                rt_background_ratio=self.background_ratio,
+                rt_background_noise=self.background_noise,
+                rt_max_iterations=self.max_iterations,
+                rt_sigma_bounds=self.sigma_bounds,
+                rt_baseline_max_factor=self.baseline_max_factor,
+                rt_tailing_max=self.tailing_max,
+            )
+        )
 
 
-def overlapping_groups(rt: np.ndarray, start: np.ndarray, stop: np.ndarray,
-                       config: ChromatogramFitConfig | None = None) -> list[tuple[np.ndarray, float, float]]:
+def overlapping_groups(
+    rt: np.ndarray, start: np.ndarray, stop: np.ndarray, config: ChromatogramFitConfig | None = None
+) -> list[tuple[np.ndarray, float, float]]:
     """Groups of overlapping peaks of one chromatogram, fitted together.
 
     The extent of a peak is ``front_hwhm`` x its front half width before its apex and ``tail_hwhm`` x its
@@ -281,8 +338,9 @@ def overlapping_groups(rt: np.ndarray, start: np.ndarray, stop: np.ndarray,
     return [(order[sorted(g)], float(lo[g].min()), float(hi[g].max())) for g in groups]
 
 
-def split_at_valleys(t: np.ndarray, y: np.ndarray, rt: np.ndarray, members: np.ndarray, lo: float, hi: float,
-                     fraction: float = 0.02) -> list[tuple[np.ndarray, float, float]]:
+def split_at_valleys(
+    t: np.ndarray, y: np.ndarray, rt: np.ndarray, members: np.ndarray, lo: float, hi: float, fraction: float = 0.02
+) -> list[tuple[np.ndarray, float, float]]:
     """Split a group of peaks (:func:`overlapping_groups`) at the valleys where the signal returns to the
     background: between two consecutive peaks, the minimum of ``y`` is within ``fraction`` of the lower of the
     two apexes, above the 5 % quantile of the group window.
@@ -304,14 +362,20 @@ def split_at_valleys(t: np.ndarray, y: np.ndarray, rt: np.ndarray, members: np.n
         i = np.flatnonzero(between)[np.argmin(y[between])]
         lower = min(np.interp(peak_rt[k], t, y), np.interp(peak_rt[k + 1], t, y)) - background
         if lower > 0 and y[i] - background <= fraction * lower:
-            parts.append((members[first:k + 1], start, float(t[i])))
+            parts.append((members[first : k + 1], start, float(t[i])))
             first, start = k + 1, float(t[i])
     parts.append((members[first:], start, hi))
     return parts
 
 
-def added_seeds(t: np.ndarray, y: np.ndarray, rt: np.ndarray, start: np.ndarray, stop: np.ndarray,
-                config: ChromatogramFitConfig | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def added_seeds(
+    t: np.ndarray,
+    y: np.ndarray,
+    rt: np.ndarray,
+    start: np.ndarray,
+    stop: np.ndarray,
+    config: ChromatogramFitConfig | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Peaks of the chromatogram the detection missed, as priors of the fit.
 
     ``find_peaks`` with a smaller minimum width (``seed_min_width`` scans, legacy 9) and the legacy height and
@@ -326,8 +390,9 @@ def added_seeds(t: np.ndarray, y: np.ndarray, rt: np.ndarray, start: np.ndarray,
     config = config or ChromatogramFitConfig()
     t, y = np.asarray(t, dtype=float), np.asarray(y, dtype=float)
     rt, start, stop = (np.asarray(v, dtype=float) for v in (rt, start, stop))
-    index, props = find_peaks(y, width=config.seed_min_width, height=config.seed_height,
-                              prominence=config.seed_prominence)
+    index, props = find_peaks(
+        y, width=config.seed_min_width, height=config.seed_height, prominence=config.seed_prominence
+    )
     if len(index) == 0:
         return np.zeros(0), np.zeros(0), np.zeros(0)
     scans = np.arange(len(t))
@@ -342,8 +407,9 @@ def added_seeds(t: np.ndarray, y: np.ndarray, rt: np.ndarray, start: np.ndarray,
     return seed_rt[keep], seed_start[keep], seed_stop[keep]
 
 
-def fitted_signal_peaks(t: np.ndarray, fitted: pd.DataFrame,
-                        shape=ShapeName.PAP_PAPAI) -> tuple[np.ndarray, np.ndarray]:
+def fitted_signal_peaks(
+    t: np.ndarray, fitted: pd.DataFrame, shape=ShapeName.PAP_PAPAI
+) -> tuple[np.ndarray, np.ndarray]:
     """Height and prominence of the fitted peaks of one group, on the fitted signal.
 
     The fitted signal is the background (:func:`peaxart.peak_background`) plus all the fitted peaks of the
@@ -368,11 +434,12 @@ def fitted_signal_peaks(t: np.ndarray, fitted: pd.DataFrame,
     amplitude = fitted["shape_height"] if "shape_height" in fitted else fitted["height"]
     signal = peak_background(t, fitted) + sum(
         np.nan_to_num(shape.value(t, h, r, p.rt_sigma, p.rt_tailing))
-        for p, r, h in zip(fitted.itertuples(), location, amplitude, strict=True))
+        for p, r, h in zip(fitted.itertuples(), location, amplitude, strict=True)
+    )
     rt = fitted["rt"].to_numpy(dtype=float)
     nearest = np.abs(t[None, :] - rt[:, None]).argmin(axis=1)
     # the apex falls between samples: the highest of the nearest one and its neighbours
-    apex = np.array([max(i - 1, 0) + int(np.argmax(signal[max(i - 1, 0): i + 2])) for i in nearest])
+    apex = np.array([max(i - 1, 0) + int(np.argmax(signal[max(i - 1, 0) : i + 2])) for i in nearest])
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")  # PeakPropertyWarning: a prominence is 0
         prominence = peak_prominences(signal, apex)[0]
@@ -381,8 +448,14 @@ def fitted_signal_peaks(t: np.ndarray, fitted: pd.DataFrame,
     return signal[apex], prominence
 
 
-def fit_chromatogram(t: np.ndarray, y: np.ndarray, rt: np.ndarray, start: np.ndarray, stop: np.ndarray,
-                     config: ChromatogramFitConfig | None = None) -> pd.DataFrame:
+def fit_chromatogram(
+    t: np.ndarray,
+    y: np.ndarray,
+    rt: np.ndarray,
+    start: np.ndarray,
+    stop: np.ndarray,
+    config: ChromatogramFitConfig | None = None,
+) -> pd.DataFrame:
     """Fit the detected peaks of one chromatogram, by groups of overlapping peaks (:func:`overlapping_groups`).
 
     Peaks of ``config.peak_shape`` on a ``config.background`` (:class:`peaxart.Fit`), starting at the detected
@@ -426,16 +499,22 @@ def fit_chromatogram(t: np.ndarray, y: np.ndarray, rt: np.ndarray, start: np.nda
         nearest = members[np.abs(fitted_rt[:, None] - rt[members][None, :]).argmin(axis=1)]
         fitted["added"] = nearest >= n_detected
         detected = members[members < n_detected]
-        fitted["peak"] = (detected[np.abs(fitted_rt[:, None] - rt[detected][None, :]).argmin(axis=1)]
-                          if len(detected) else -1)
+        fitted["peak"] = (
+            detected[np.abs(fitted_rt[:, None] - rt[detected][None, :]).argmin(axis=1)] if len(detected) else -1
+        )
         fitted["signal_height"], fitted["signal_prominence"] = fitted_signal_peaks(t[inside], fitted, config.shape())
         rows.append(fitted[["peak", "added", *FIT_COLUMNS]])
-    out = (pd.concat(rows, ignore_index=True) if rows
-           else pd.DataFrame({c: pd.Series(dtype={"peak": int, "added": bool}.get(c, float))
-                              for c in ("peak", "added", *FIT_COLUMNS)}))
+    out = (
+        pd.concat(rows, ignore_index=True)
+        if rows
+        else pd.DataFrame(
+            {c: pd.Series(dtype={"peak": int, "added": bool}.get(c, float)) for c in ("peak", "added", *FIT_COLUMNS)}
+        )
+    )
     out.attrs["n_warnings"] = n_warnings
     out.attrs["n_added_seeds"] = len(rt) - n_detected
     out.attrs["peak_shape"] = str(config.peak_shape)
-    out.attrs["background"] = (str(config.background) if isinstance(config.background, str)
-                               else tuple(str(b) for b in config.background))
+    out.attrs["background"] = (
+        str(config.background) if isinstance(config.background, str) else tuple(str(b) for b in config.background)
+    )
     return out
