@@ -1,0 +1,293 @@
+# What the chromatogram fit (peaxart.fit_chromatogram) should return on the real chromatograms of this folder.
+#
+#   python tests/chromatogram_cases.py               # the table, one row per expected peak
+#   python tests/chromatogram_cases.py --report      # fit each case: found / missed, R2
+#   python tests/chromatogram_cases.py --plot DIR    # one figure per expectation
+#
+# Each [[expect]]: one chromatogram (<file>.npz), fitted with one config, and what the fit should give in its window.
+#
+#   file      the chromatogram: <file>.npz (t, y, the legacy detected peaks rt / start / stop / prominence, source)
+#   config    "default" (ChromatogramFitConfig()), "old" (the fit before the fixes, OLD in chromatogram_cases.py),
+#             a table of ChromatogramFitConfig fields ({ background = "linear" }), with preset = "old" to start
+#             from the old fit, or a list of those (one expectation each)
+#   window    [lo, hi] s: the fitted peaks considered and the R2 range (default: source["group_window"])
+#   n         the number of fitted peaks in the window (0: nothing fitted)
+#   r2_min    R2 of background + fitted peaks over the window above this; r2_max: below this
+#   tol       default tolerance (s) of the rts below (default 0.5)
+#   peaks     a fitted peak within tol of each: rt, or { rt, tol, area, area_rtol } (area: of the nearest fitted peak)
+#   absent    no fitted peak within tol of each (same format)
+#   main      the largest fitted peak (height) within tol of it: rt or { rt, tol }
+#   status    "pass" (default) or "xfail": a known problem, a strict xfail (a fix makes the run fail: then make it
+#             "pass"); reason: why it fails
+#   note      one line on the case
+#
+# The checks that are not "these peaks" (reproducibility under rounding, the grouping of the legacy peaks, the
+# added seeds, the background slope, the tail bound) are in test_fit_cases.py.
+#
+# On 251104.1724.air.1, without the added seeds, the fit returns nothing for 132 of 2744 groups (214 of 5913
+# detected peaks). The causes, by case: no prior for a narrow peak (the legacy detection needs 9 scans of width:
+# a peak of ~1 s FWHM is missed) and its window cut on a flank (fixed: add_seeds); small peaks on a sloping
+# background (the baseline of the fit was constant; fixed: background); peaks wider than the sigma bounds
+# (0.2-2 x the expected sigma of the rt model, at least 0.5 s), e.g. the broad air hump.
+
+
+# --- guards: fitted well today, kept so (regressions of the fixes below) ------------------------------------------
+
+[[expect]]
+file = "guard_isolated_mz043"
+config = ["default", "old"]
+note = "251104.1724.air.1, isolated, 5.8e6"
+n = 1
+peaks = [1519.46]
+tol = 0.3
+r2_min = 0.995
+
+[[expect]]
+file = "guard_isolated_mz069_tank"
+config = ["default", "old"]
+note = "240404.1135.tank.5, isolated, 4.4e5"
+n = 1
+peaks = [1542.46]
+tol = 0.3
+r2_min = 0.995
+
+[[expect]]
+file = "guard_three_peaks_mz042"
+config = ["default", "old"]
+note = "two small peaks before a large one"
+n = 3
+peaks = [1460.98, 1464.65, 1476.31]
+tol = 0.3
+r2_min = 0.995
+
+
+# --- missed narrow peak: m/z 55, 1641-1727 s -------------------------------------------------------------------
+#
+# A dense series of peaks; the largest (2.2e5 at 1664.9 s) is not detected: its FWHM (1.3 s, 8 scans) is below the
+# 9 scans of the legacy detection. Without a prior for it the fit of the group fails as a whole; fixed by the added
+# seeds (ChromatogramFitConfig.add_seeds, peaxart.added_seeds). A weak peak on the tail of a larger one (1703.1 s,
+# on the tail of 1692.7 s): with Pap-Papai, lost when its part of the group (valley_split) is fitted alone; found
+# with the EMG, whose tail follows the larger one.
+
+[[expect]]
+file = "missed_narrow_peak_mz055"
+config = "old"
+note = "the largest peak undetected: the group is not fitted"
+n = 0
+
+[[expect]]
+file = "missed_narrow_peak_mz055"
+config = "default"
+note = "fixed by the added seeds; R2 0.982 with the EMG, 0.956 with Pap-Papai"
+peaks = [1646.25, 1657.41, 1664.91, 1671.91, 1678.07, 1687.07, 1692.73, 1703.06, 1711.39]
+r2_min = 0.97
+
+[[expect]]
+file = "missed_narrow_peak_mz055"
+config = { peak_shape = "pap_papai" }
+note = "Pap-Papai loses the peak on the tail of 1692.7 s"
+absent = [1703.06]
+
+
+# --- small peaks on a sloping background: m/z 28, 1351-1400 s ----------------------------------------------------
+#
+# Bumps of ~1e4 on the tail of N2 (1e5 -> 2e4 over the window): with a constant baseline a straight line explains
+# the window as well as the peaks. Fixed by the other backgrounds (ChromatogramFitConfig.background: each window
+# fitted with a constant, a linear and an exponential one, the best kept). The background is in fact a plateau
+# dropping at ~1368 s, which neither follows: the first bump, on the end of the plateau, is fitted 0.85 s before
+# its detected apex, and the shoulder at 1384.7 s (3e3 on 3.7e4) is lost.
+
+[[expect]]
+file = "sloped_background_mz028"
+config = { background = "constant" }
+note = "a line explains the window as well as the peaks"
+n = 0
+
+[[expect]]
+file = "sloped_background_mz028"
+config = ["default", { background = "linear" }, { background = "exponential" }]
+note = "R2: linear 0.972, exponential 0.978"
+n = 3
+peaks = [{ rt = 1364.85, tol = 1.0 }, 1372.68, 1392.34]
+r2_min = 0.97
+
+[[expect]]
+file = "sloped_background_mz028"
+config = "default"
+status = "xfail"
+reason = "the background is a plateau dropping at ~1368 s: neither a line nor a decay, the residual of the drop makes the shoulder insignificant"
+peaks = [1384.67]
+
+
+# --- broad hump: m/z 40, 1225-1288 s -----------------------------------------------------------------------------
+#
+# A hump ~45 s wide (6e4, the air region) with three maxima: wider than the sigma bounds of the fit (at most 2 x the
+# expected sigma, ~2.5 s here), so a line explained it as well. Fixed by wider bounds (sigma_bounds: 0.2-5 x).
+
+[[expect]]
+file = "broad_hump_mz040"
+config = "old"
+note = "wider than the sigma bounds: nothing fitted"
+n = 0
+
+[[expect]]
+file = "broad_hump_mz040"
+config = { background = "constant" }
+note = "EMG on a constant baseline: 3 peaks, R2 0.976 (Pap-Papai: 5 peaks, R2 0.999)"
+r2_min = 0.97
+
+[[expect]]
+file = "broad_hump_mz040"
+config = "default"
+note = "the selected background (exponential): 4 peaks, R2 0.998; the two main maxima"
+peaks = [1235.06, 1257.72]
+tol = 1.5
+r2_min = 0.99
+
+
+# --- unstable fit: m/z 39, 1641-1664 s ---------------------------------------------------------------------------
+#
+# Two detected peaks (1646.2, 1657.4 s), fitted as three: the peak at 1657 s has a coelution at 1662 s, both narrow
+# and undetected, as the large peak at 1664.9 s just after the group window. Without the seeds the fit stopped at
+# the iteration limit between two nearby solutions: up to 20 % on a height or area depending on the last bits of
+# the data (see test_fit_cases.py). Fixed by the added seeds: 1661.9 and 1664.9 s are priors of the fit.
+
+[[expect]]
+file = "unstable_fit_mz039"
+config = "default"
+note = "three peaks; reproducible under rounding: test_unstable_fit_reproducible"
+n = 3
+peaks = [1646.24, 1657.37, 1661.83]
+tol = 0.1
+
+
+# --- truncated window: m/z 40, 1641-1664 s -----------------------------------------------------------------------
+#
+# Two clear peaks (1646.2 s, 1657.4 s; prominence ~4600 and ~6900) whose group window ends on the rising flank of
+# the narrow, undetected peak at 1664.9 s (and one at 1661.9 s inside it): a straight line explained the window as
+# well as the peaks, nothing was fitted. On 251104.1724.air.1, 78 of the 132 unfitted groups (109 peaks) have a
+# window starting or ending above 30 % of its maximum, as here. Fixed by the added seeds: the two narrow peaks join
+# the group, whose window then covers them.
+
+[[expect]]
+file = "truncated_window_mz040"
+config = "default"
+note = "the detected peaks and the two narrow ones"
+window = [1641.1, 1667.0]
+peaks = [1646.25, 1657.41, 1661.91, 1664.91]
+tol = 0.3
+r2_min = 0.99
+
+
+# --- large group: m/z 71, 1792-1862 s ----------------------------------------------------------------------------
+#
+# Five peaks fitted together (1797.0, 1802.4, 1816.4, 1826.0, 1848.2 s; 1826 s is 6e5, 1802 s 2e4). The constant
+# baseline of the group rose to ~14000 to absorb the tails of the large peaks (the data go down to ~500 between
+# them), and the small peaks then failed the test against a line. Fixed by splitting the group at its valleys
+# (valley_split; the signal returns to the background at 1811.5 and 1843.3 s) and bounding the baseline
+# (baseline_max_factor).
+
+[[expect]]
+file = "large_group_mz071"
+config = "old"
+note = "the baseline absorbs the tails: the small peaks are lost"
+absent = [1802.36, 1816.35]
+tol = 2.0
+
+[[expect]]
+file = "large_group_mz071"
+config = "default"
+peaks = [1797.03, 1802.36, 1816.35, 1826.02, 1848.18]
+r2_min = 0.99
+
+
+# --- single peak split in two: SF6, m/z 127, 1056-1091 s (quadrupole SIM window) ---------------------------------
+#
+# One peak (2.2e3, sigma ~2 s) was fitted as two, 2.5 s apart (1069.6 and 1072.1 s): the EMG does not follow its
+# tail exactly, two peaks lower the residual (0.64 x), and the shoulder test passed on noise: it smoothed the data
+# at the expected sigma of the rt model (0.43 s: a TOF model, 3 scans of this 6 Hz quadrupole). 14 of 586 runs of
+# 2026-09 (SF6 on m/z 127). Fixed: the shoulder test smooths at the sigma of the fitted peaks.
+
+[[expect]]
+file = "split_single_peak_mz127"
+config = { sigma_from_detection = true }
+note = "esper's fit"
+n = 1
+peaks = [1070.0]
+r2_min = 0.99
+
+[[expect]]
+file = "split_single_peak_mz127"
+config = "default"
+note = "sigma starts at the expected 0.43 s, bounded at 5 x (2.15 s): one peak too, R2 0.84"
+n = 1
+
+
+# --- strongly tailing peaks: water (m/z 19, 20) and acetone (m/z 43, 58), 261029.0827.air.1 ----------------------
+#
+# Polar compounds on the column: water rises within 2 scans (700 -> 4.8e5 on m/z 19), keeps rising slowly for
+# ~2.5 s to its apex (8.3e5), then tails (tau ~4 s, and a slow part for ~100 s); acetone rises in ~5 s and tails
+# over > 150 s (two time constants, ~15 and ~60 s). The EMG reaches its tail bound (tau / sigma 3) and widens its
+# sigma instead: the front is too slow, the apex late, the tail too short (the background takes the rest). m/z 19 is
+# H3O+, about the square of the water concentration: its tail falls faster than m/z 20. A Gaussian convolved with a
+# signed mixture of two exponentials fits all four with R2 > 0.998 (benchmarks/tailing_shapes.py).
+
+[[expect]]
+file = "tailing_water_mz019"
+config = { sigma_from_detection = true }
+note = "today: the apex, but the tail at its bound"
+main = { rt = 1661.4, tol = 1.6 }
+r2_max = 0.99
+
+[[expect]]
+file = "tailing_water_mz019"
+config = { sigma_from_detection = true }
+status = "xfail"
+reason = "the EMG cannot follow a step front or two tail time constants"
+main = 1661.4
+r2_min = 0.995
+
+[[expect]]
+file = "tailing_water_mz020"
+config = { sigma_from_detection = true }
+note = "today: the apex, but the tail at its bound"
+main = { rt = 1662.1, tol = 1.6 }
+r2_max = 0.99
+
+[[expect]]
+file = "tailing_water_mz020"
+config = { sigma_from_detection = true }
+status = "xfail"
+reason = "the EMG cannot follow a step front or two tail time constants"
+main = 1662.1
+r2_min = 0.995
+
+[[expect]]
+file = "tailing_acetone_mz043"
+config = { sigma_from_detection = true }
+note = "today: the apex, but the tail at its bound"
+main = { rt = 2806.0, tol = 1.6 }
+r2_max = 0.99
+
+[[expect]]
+file = "tailing_acetone_mz043"
+config = { sigma_from_detection = true }
+status = "xfail"
+reason = "the EMG cannot follow a step front or two tail time constants"
+main = 2806.0
+r2_min = 0.995
+
+[[expect]]
+file = "tailing_acetone_mz058"
+config = { sigma_from_detection = true }
+note = "today: the apex, but the tail at its bound"
+main = { rt = 2805.4, tol = 1.6 }
+r2_max = 0.99
+
+[[expect]]
+file = "tailing_acetone_mz058"
+config = { sigma_from_detection = true }
+status = "xfail"
+reason = "the EMG cannot follow a step front or two tail time constants"
+main = 2805.4
+r2_min = 0.995
