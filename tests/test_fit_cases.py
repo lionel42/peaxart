@@ -344,3 +344,42 @@ def test_split_single_peak():
     assert window_r2(case, fitted) > 0.99
     # without: sigma starts at the expected 0.43 s, bounded at 5 x (2.15 s): one peak too, R2 0.84
     assert len(in_window(case, fit(case))) == 1
+
+
+# --- strongly tailing peaks: water (m/z 19, 20) and acetone (m/z 43, 58), 261029.0827.air.1 --------------
+#
+# Polar compounds on the column: water rises within 2 scans (700 -> 4.8e5 on m/z 19), keeps rising slowly for
+# ~2.5 s to its apex (8.3e5), then tails (tau ~4 s, and a slow part for ~100 s); acetone rises in ~5 s and
+# tails over > 150 s (two time constants, ~15 and ~60 s). The EMG reaches its tail bound (tau / sigma 3,
+# ``ExpModGaussian.tail_bounds``) and widens its sigma instead: the front is too slow, the apex late, the
+# tail too short (the background takes the rest). m/z 19 is H3O+, about the square of the water
+# concentration: its tail falls faster than m/z 20. ``raw`` and ``baseline`` in the files: the arPLS baseline
+# rises into both tails (from ~1700 s and ~2830 s).
+#
+# A Gaussian convolved with a signed mixture of two exponentials (fast weight in [-tau1 / (tau2 - tau1), 1]:
+# negative, a step then a rise, as water; positive, two tails, as acetone) fits all four with R2 > 0.998
+# (residuals < 4 % of the apex), with the same parameters on another run (261125.0814.air.1).
+
+TAILING = ["tailing_water_mz019", "tailing_water_mz020", "tailing_acetone_mz043", "tailing_acetone_mz058"]
+TAILING_RT = {"tailing_water_mz019": 1661.4, "tailing_water_mz020": 1662.1, "tailing_acetone_mz043": 2806.0,
+              "tailing_acetone_mz058": 2805.4}
+
+
+@pytest.mark.parametrize("name", TAILING)
+def test_tailing_peak_today(name):
+    """One peak at the apex, but the tail at its bound and R2 0.94-0.988."""
+    case = load(name)
+    fitted = in_window(case, fit(case, sigma_from_detection=True))
+    main = fitted.loc[[fitted["height"].idxmax()]]
+    assert_peaks_at(main, [TAILING_RT[name]], 1.6)
+    assert main["rt_tailing"].iloc[0] > 2.99  # at ExpModGaussian.tail_bounds
+    assert window_r2(case, fitted) < 0.99
+
+
+@pytest.mark.xfail(strict=True, reason="the EMG cannot follow a step front or two tail time constants")
+@pytest.mark.parametrize("name", TAILING)
+def test_tailing_peak_fitted(name):
+    case = load(name)
+    fitted = in_window(case, fit(case, sigma_from_detection=True))
+    assert_peaks_at(fitted.loc[[fitted["height"].idxmax()]], [TAILING_RT[name]], 0.5)
+    assert window_r2(case, fitted) > 0.995

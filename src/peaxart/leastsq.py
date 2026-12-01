@@ -16,6 +16,22 @@ import numpy as np
 from scipy.optimize import leastsq
 
 _TINY = 1e-15
+#: with ``exact=False``, a start value on or outside two bounds is moved this fraction of their range inside
+START_MARGIN = 0.01
+
+
+def _inside(x0, lo, hi):
+    """The start values moved ``START_MARGIN`` of the range inside their two finite bounds.
+
+    On a bound, the derivative of the transformation is 0: the parameter cannot move, and the fit of the
+    others stops at once (e.g. a group of chromatographic peaks, one sigma started below its lower bound:
+    7 evaluations, "converged", the heights wrong). lmfit clips the start values onto the bounds.
+    """
+    x0, lo, hi = (np.asarray(v, dtype=float) for v in (x0, lo, hi))
+    span = hi - lo
+    two = np.isfinite(span) & (span > 0)
+    margin = np.where(two, START_MARGIN * np.where(two, span, 0.0), 0.0)
+    return np.where(two, np.clip(x0, lo + margin, hi - margin), x0)
 
 
 @dataclass
@@ -119,8 +135,9 @@ def fit(
     :param vary: boolean mask of the parameters to fit (default all).
     :param jac: optional function params -> (n_residuals, n_params) Jacobian
         (external parameters). Without it, finite differences as lmfit.
-    :param exact: reproduce lmfit bit for bit (scalar transformations);
-        False is faster and differs only by rounding.
+    :param exact: reproduce lmfit bit for bit (scalar transformations; the start
+        values clipped onto the bounds). False is faster and differs by rounding, and the
+        start values on or outside two bounds are moved inside (:func:`_inside`).
     :param max_iterations: the fit stops after ``max_iterations * (n + 1)``
         evaluations of the residual (n fitted parameters; with finite
         differences one iteration costs n + 1 evaluations), ``max_iterations``
@@ -141,6 +158,9 @@ def fit(
     lo = np.asarray(lo_raw, dtype=float)
     hi = np.asarray(hi_raw, dtype=float)
     vary = np.ones(n, dtype=bool) if vary is None else np.asarray(vary, dtype=bool)
+    if not exact:
+        x0 = np.where(vary, _inside(x0, lo, hi), x0)
+        x0_raw = list(x0)
     fixed = np.clip(x0, lo, hi)
     iv = np.flatnonzero(vary)
     lo_v, hi_v = lo[iv], hi[iv]

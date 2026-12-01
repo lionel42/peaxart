@@ -92,6 +92,25 @@ def test_bounded_fit():
     assert r.params[0] == pytest.approx(2.0, rel=1e-6)
 
 
+@pytest.mark.parametrize("start", [-1.0, 0.0, 5.0, 6.0])
+def test_start_on_a_bound(start):
+    # A start value clipped onto a bound does not move (the derivative of the transformation is 0 there),
+    # and the fit stopped at once, "converged", the other parameters wrong (slope 2.56 / 4.65, offset 0):
+    # moved inside without exact numerics
+    x = np.linspace(0, 10, 50)
+    y = 2.0 * x + 1.0
+
+    def jac(p):
+        return np.column_stack([x, np.ones_like(x)])
+
+    r = fit(lambda p: p[0] * x + p[1] - y, [start, 0.0], [0.0, -5.0], [5.0, 5.0], jac=jac, exact=False)
+    np.testing.assert_allclose(r.params, [2.0, 1.0], rtol=1e-6)
+    # a fixed parameter stays at its value
+    r = fit(lambda p: p[0] * x + p[1] - y, [2.0, -5.0], [0.0, -5.0], [5.0, 5.0], vary=[True, False], jac=jac,
+            exact=False)
+    assert r.params[1] == -5.0
+
+
 def test_fit_on_abort():
     # a fit stopped by max_iterations: "best" returns the lowest sum of squares
     # evaluated, "last" (lmfit) the last parameters tried, here much worse
